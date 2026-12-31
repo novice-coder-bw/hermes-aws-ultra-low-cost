@@ -1,0 +1,18 @@
+# Copy to terraform.tfvars and edit.
+# terraform.tfvars is git-ignored.
+
+aws_region   = "us-east-1"
+project_name = "hermes-agent"
+
+# REQUIRED for SSH / Termius
+key_pair_name = "hermes-key"   # <-- change to your key pair name
+
+# VPC / subnet
+vpc_cidr           = "10.0.0.0/16"
+public_subnet_cidr = "10.0.1.0/24"
+availability_zone  = "us-east-1a"
+
+# Instance — t4g.small is ARM (Graviton) ~$12/mo
+# Change to "t3.small" only if you hit ARM compatibility issues
+instance_type = "t4g.small"
+volume_size   = 20
