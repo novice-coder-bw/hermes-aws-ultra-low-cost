@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# destroy.sh — Tear down all resources
+# Destroy all resources created by this stack
 # Usage: ./scripts/destroy.sh [--auto-approve]
 set -euo pipefail
 
@@ -15,7 +15,7 @@ step()  { echo -e "${CYAN}[STEP]${NC}  $*"; }
 command -v terraform >/dev/null 2>&1 || error "Terraform not found."
 command -v aws       >/dev/null 2>&1 || error "AWS CLI not found."
 
-step "Verifying AWS credentials..."
+step "Checking AWS credentials..."
 aws sts get-caller-identity --output table || error "AWS credentials not configured."
 
 cd "$TF_DIR"
@@ -24,23 +24,18 @@ YOUR_IP=$(curl -sf https://checkip.amazonaws.com | tr -d '[:space:]' || echo "0.
 YOUR_IP_CIDR="${YOUR_IP}/32"
 
 step "Planning destroy..."
-terraform plan -destroy \
-  -var="your_ip_cidr=${YOUR_IP_CIDR}" \
-  -out=tfplan
+terraform plan -destroy -var="your_ip_cidr=${YOUR_IP_CIDR}" -out=tfplan
 
 if [[ "$AUTO_APPROVE" == "--auto-approve" ]]; then
-  step "Destroying (auto-approved)..."
+  step "Destroying..."
   terraform apply tfplan
 else
   echo ""
-  echo -e "${YELLOW}This will permanently delete the EC2 instance and all related resources.${NC}"
-  echo -e "${YELLOW}Press Enter to destroy or Ctrl-C to cancel.${NC}"
+  echo -e "${YELLOW}This will delete the instance, Elastic IP, VPC, and all related resources.${NC}"
+  echo -e "${YELLOW}Press Enter to continue, or Ctrl-C to cancel.${NC}"
   read -r
   terraform apply tfplan
 fi
 
 rm -f tfplan
-
-echo ""
-info "All resources destroyed. No ongoing charges remain."
-echo ""
+info "All resources destroyed."

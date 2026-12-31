@@ -1,14 +1,14 @@
-# Hermes Agent on AWS — Ultra-Low-Cost
+# Hermes Agent on AWS — Balanced Low-Cost Setup
 
-Minimal Terraform for a **single public EC2 instance** running [Hermes Agent](https://github.com/NousResearch/hermes-agent) with **external API keys** (Gemini, Nvidia, etc.).
+Terraform for a single public EC2 instance running [Hermes Agent](https://github.com/NousResearch/hermes-agent) with external API keys (Gemini, Nvidia, etc.).
 
-Designed for **$100 AWS Free Plan / credit budgets**, laptop + mobile (Termius) workflows, and **AWS CloudShell**.
+This is the **balanced** version: still cost-conscious, but practical for everyday laptop use.
 
-**Target runway: 5–6+ months** at ~$13–15/month (or ~$1.60/month when stopped).
+**Target cost:** ~$15–18/month running (or ~$1.60/month when stopped).
 
 ---
 
-## Architecture
+## What this design is
 
 ```
 Internet
@@ -17,145 +17,174 @@ Internet
 Internet Gateway
     │
     ▼
-Public Subnet (10.0.1.0/24)
-    └── EC2 t4g.small (ARM, 2 GB)
-            • Ephemeral public IPv4 (no Elastic IP)
-            • Security Group: SSH 22 + 8080 from your IP only
-            • No IAM role / instance profile
-            • External API keys only
+Public Subnet
+    └── EC2 t4g.small (ARM)
+            • Elastic IP (stable public address)
+            • Security Group: SSH (22) + Hermes UI (8080) from your IP
+            • No IAM role (external API keys only)
 ```
 
-### Explicitly removed (cost killers)
+### Intentionally kept simple
 
-| Removed | Approx. monthly savings |
-|---------|-------------------------|
-| NAT Gateway + EIP | ~$32–45 |
-| VPC Interface Endpoints (SSM x3) | ~$22 |
-| Private subnet + route tables | complexity |
-| Bedrock IAM role + policies | not needed |
-| Session Manager | not needed |
-| Elastic IP | cost + against design |
-
-### What remains
-
-- VPC + single public subnet + Internet Gateway
-- Security Group: ports **22** and **8080** from your current IP only
-- EC2 `t4g.small` (ARM Graviton) + 20 GB gp3
-- S3 remote backend (no DynamoDB lock)
-- Lifecycle rule so Terraform does **not** recreate the instance when the public IP changes
+| Decision | Reason |
+|----------|--------|
+| No NAT Gateway | Expensive (~$32–45/mo). Not needed for a single public instance. |
+| No private subnet | Adds complexity with no benefit for this workload. |
+| No VPC Interface Endpoints | Cost ~$22/mo. Only useful for Session Manager / private access. |
+| No Bedrock IAM | You are using external API keys, not Amazon Bedrock. |
+| No Session Manager | Normal SSH from a laptop is simpler and sufficient. |
+| Elastic IP **included** | Stable address so you never have to update SSH config after stop/start. |
 
 ---
 
 ## Prerequisites
 
-1. AWS account
-2. EC2 key pair in the target region (for SSH / Termius)
-3. S3 bucket for Terraform state (create once)
-4. Terraform + AWS CLI (available in CloudShell or on your laptop)
+- AWS account
+- AWS CLI configured on your laptop (`aws configure`)
+- Terraform >= 1.3
+- An EC2 key pair already created in the target region
 
-### One-time: create the S3 state bucket
+### One-time: S3 bucket for Terraform state
 
 ```bash
-BUCKET=hermes-agent-tfstate-$(aws sts get-caller-identity --query Account --output text)
+BUCKET=hermes-tfstate-$(aws sts get-caller-identity --query Account --output text)
 aws s3 mb s3://$BUCKET --region us-east-1
 aws s3api put-bucket-versioning --bucket $BUCKET --versioning-configuration Status=Enabled
-echo "Use this bucket name in terraform/main.tf: $BUCKET"
+echo "Set this bucket name in terraform/main.tf → backend.bucket = \"$BUCKET\""
 ```
-
-Edit `terraform/main.tf` and set the `bucket` value inside the `backend "s3"` block.
 
 ---
 
-## Quick Start
+## Quick Start (Laptop)
 
 ```bash
 git clone https://github.com/novice-coder-bw/hermes-aws-ultra-low-cost.git
 cd hermes-aws-ultra-low-cost
 
 cp terraform/terraform.tfvars.example terraform/terraform.tfvars
-# Edit key_pair_name, region, and availability_zone if needed
+# Edit key_pair_name (required) and region/AZ if needed
 
 chmod +x scripts/*.sh
 ./scripts/deploy.sh
 ```
 
-The script auto-detects your public IP and injects it into the security group.
+The script detects your current public IP and opens SSH + port 8080 only to that IP.
+
+After deploy, note the **Elastic IP** from the outputs. This address stays the same even if you stop and start the instance.
 
 ---
 
-## Mobile carrier IP changes (important)
-
-Your phone's public IP changes frequently. Two good options:
-
-### Option A — Quick refresh (keep current design)
-Just re-run:
-```bash
-./scripts/deploy.sh
-```
-It updates the security group with your new IP.
-
-### Option B — Recommended long-term: Tailscale (free)
-1. On the EC2 instance after first boot:
-   ```bash
-   curl -fsSL https://tailscale.com/install.sh | sh
-   sudo tailscale up
-   ```
-2. Install the Tailscale app on your phone/laptop and log in with the same account.
-3. Connect via the stable Tailscale IP (or MagicDNS name) instead of the public IP.
-4. Optionally remove the public 22/8080 rules later for better security.
-
-Tailscale free plan is more than enough and eliminates the changing-IP problem completely.
-
----
-
-## Connect (Termius / SSH)
+## Connect
 
 ```bash
-ssh -i ~/.ssh/your-key.pem ubuntu@<public-ip>
+ssh -i ~/.ssh/your-key.pem ubuntu@<elastic-ip>
 ```
 
-**Remember**: public IP changes on every stop/start. Update Termius (or use Tailscale).
+You can put this permanently in `~/.ssh/config`:
+
+```
+Host hermes
+  HostName <elastic-ip>
+  User ubuntu
+  IdentityFile ~/.ssh/your-key.pem
+```
+
+Then simply: `ssh hermes`
 
 ---
 
-## Install Hermes + API keys
+## Install Hermes
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.sh | bash
 source ~/.bashrc
-hermes model          # choose your provider (Gemini, etc.)
+hermes model          # select your provider
 hermes setup
 hermes
 ```
 
-Store API keys inside the instance (config file or environment variables). There is no IAM role.
+API keys live on the instance (config file or environment variables). There is no instance IAM role.
 
-Dashboard (if used): `http://<current-public-ip>:8080`
+Hermes UI (if used): `http://<elastic-ip>:8080`
 
 ---
 
-## Critical Terraform note
+## Cost estimate (us-east-1)
 
-Without an Elastic IP the public IP changes on stop/start.  
-`associate_public_ip_address` is a ForceNew attribute. The lifecycle block in `ec2.tf` prevents Terraform from destroying the instance:
+| Resource              | Approx. monthly |
+|-----------------------|-----------------|
+| EC2 t4g.small         | ~$12            |
+| Elastic IP (attached) | free while running |
+| EBS 20 GB gp3         | ~$1.60          |
+| Data transfer         | usually negligible |
+| **Total running**     | **~$14–18**     |
+| **Stopped**           | **~$1.60** (EBS only) |
 
-```hcl
-lifecycle {
-  ignore_changes = [associate_public_ip_address]
-}
+Stop the instance when you are not using it. The Elastic IP remains associated and the address does not change.
+
+---
+
+## Day-to-day operations
+
+```bash
+# Stop (saves money)
+aws ec2 stop-instances --instance-ids <instance-id>
+
+# Start
+aws ec2 start-instances --instance-ids <instance-id>
+
+# Full teardown
+./scripts/destroy.sh
 ```
 
 ---
 
-## Cost estimate (us-east-1 on-demand)
+## Project structure (cleaner layout)
 
-| State | Approx. monthly |
-|-------|-----------------|
-| Running (`t4g.small` + 20 GB gp3) | ~$13–15 |
-| Stopped (EBS only) | ~$1.60 |
-| S3 state bucket | pennies |
+```
+.
+├── README.md
+├── .gitignore
+├── scripts/
+│   ├── deploy.sh          # detect IP → plan → apply
+│   └── destroy.sh
+└── terraform/
+    ├── main.tf            # providers, backend, AMI data source
+    ├── variables.tf       # all inputs with clear descriptions
+    ├── vpc.tf             # VPC, public subnet, IGW, route table
+    ├── security_group.tf  # least-privilege SG
+    ├── ec2.tf             # instance + Elastic IP
+    ├── outputs.tf         # useful values (Elastic IP, SSH command, etc.)
+    └── terraform.tfvars.example
+```
 
-**Tip**: Stop the instance when idle. Update your SSH host after each start (or use Tailscale).
+**What “cleaner structure” means here:**
+
+- One concern per file (networking, compute, security, outputs)
+- Consistent naming and tagging (`Project` + `Name`)
+- Variables have clear descriptions and sensible defaults
+- Scripts are thin wrappers around Terraform (no hidden magic)
+- README is written for laptop workflows, not mobile workarounds
+- No dead code (no leftover Bedrock, SSM, private subnet, or NAT references)
+
+---
+
+## Troubleshooting
+
+**SSH permission denied**  
+→ Confirm you are using the correct key pair name and the private key file.
+
+**Cannot reach port 8080**  
+→ Your public IP may have changed. Re-run `./scripts/deploy.sh` to refresh the security group.
+
+**Backend init error**  
+→ The S3 bucket in `main.tf` must exist and you must have write access.
+
+**Want a bigger instance**  
+→ Change `instance_type` in `terraform.tfvars` (e.g. `t4g.medium`).
+
+**ARM compatibility issue**  
+→ Switch to `t3.small` and change the AMI filter in `main.tf` from `arm64` to `amd64`.
 
 ---
 
@@ -165,42 +194,4 @@ lifecycle {
 ./scripts/destroy.sh
 ```
 
-Removes every resource. Zero residual charges (except the empty S3 bucket if you leave it).
-
----
-
-## Folder structure
-
-```
-.
-├── README.md
-├── .gitignore
-├── scripts/
-│   ├── deploy.sh
-│   └── destroy.sh
-└── terraform/
-    ├── main.tf                  # provider + S3 backend + ARM64 AMI
-    ├── variables.tf
-    ├── vpc.tf                   # VPC + public subnet + IGW only
-    ├── security_group.tf        # 22 + 8080 from My IP
-    ├── ec2.tf                   # t4g.small + lifecycle ignore
-    ├── outputs.tf
-    └── terraform.tfvars.example
-```
-
----
-
-## Troubleshooting
-
-**Terraform wants to recreate the instance after stop/start**  
-→ Confirm the `lifecycle { ignore_changes = [associate_public_ip_address] }` block is present.
-
-**Cannot SSH**  
-→ Public IP changed → update Termius or re-run `./scripts/deploy.sh`.  
-→ Prefer Tailscale for a stable private IP.
-
-**Backend init fails**  
-→ The S3 bucket named in `main.tf` must already exist.
-
-**ARM / t4g issue**  
-→ Change `instance_type = "t3.small"` and switch the AMI filter in `main.tf` to `amd64`.
+This removes the instance, Elastic IP, VPC, and all related resources.

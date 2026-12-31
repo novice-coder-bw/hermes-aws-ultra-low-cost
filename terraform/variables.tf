@@ -1,11 +1,11 @@
 variable "aws_region" {
-  description = "AWS region to deploy resources"
+  description = "AWS region"
   type        = string
   default     = "us-east-1"
 }
 
 variable "project_name" {
-  description = "Project name used for tagging and naming resources"
+  description = "Name prefix used for tagging and resource naming"
   type        = string
   default     = "hermes-agent"
 }
@@ -29,24 +29,23 @@ variable "availability_zone" {
 }
 
 variable "instance_type" {
-  description = "EC2 instance type. Prefer t4g.small (ARM, ~$12/mo). Fallback t3.small only if ARM issues."
+  description = "EC2 instance type. t4g.small (ARM) is the cost/performance default."
   type        = string
   default     = "t4g.small"
 }
 
 variable "volume_size" {
-  description = "Root EBS volume size in GB"
+  description = "Root volume size in GB (gp3)"
   type        = number
   default     = 20
 }
 
 variable "key_pair_name" {
-  description = "Name of an existing EC2 key pair for SSH access"
+  description = "Existing EC2 key pair name for SSH access"
   type        = string
-  default     = ""
 }
 
 variable "your_ip_cidr" {
-  description = "Your public IP in CIDR notation (e.g. 1.2.3.4/32). Auto-detected by deploy.sh."
+  description = "Your public IP in CIDR notation (e.g. 203.0.113.10/32). Auto-detected by deploy.sh."
   type        = string
 }

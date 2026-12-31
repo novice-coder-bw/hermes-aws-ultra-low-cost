@@ -8,8 +8,7 @@ terraform {
     }
   }
 
-  # Remote state in S3 (no DynamoDB locking).
-  # Create the bucket once before the first terraform init.
+  # S3 backend (no DynamoDB locking). Create the bucket before first init.
   backend "s3" {
     bucket = "hermes-agent-tfstate"   # <-- change to your unique bucket name
     key    = "hermes-agent/terraform.tfstate"
@@ -21,8 +20,8 @@ provider "aws" {
   region = var.aws_region
 }
 
-# Latest Ubuntu 24.04 LTS ARM64 AMI (required for t4g.*)
-data "aws_ami" "ubuntu_24_04" {
+# Ubuntu 24.04 LTS ARM64 (for t4g.* instances)
+data "aws_ami" "ubuntu" {
   most_recent = true
   owners      = ["099720109477"] # Canonical
 

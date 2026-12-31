@@ -1,16 +1,11 @@
-# EC2 Instance — Hermes Agent
-# t4g.small (ARM), no Elastic IP, public subnet
-# No IAM instance profile (external API keys only)
+# Compute + Elastic IP
 
-resource "aws_instance" "hermes_agent" {
-  ami                    = data.aws_ami.ubuntu_24_04.id
+resource "aws_instance" "hermes" {
+  ami                    = data.aws_ami.ubuntu.id
   instance_type          = var.instance_type
   subnet_id              = aws_subnet.public.id
-  vpc_security_group_ids = [aws_security_group.hermes_agent.id]
-
-  associate_public_ip_address = true
-
-  key_name = var.key_pair_name != "" ? var.key_pair_name : null
+  vpc_security_group_ids = [aws_security_group.hermes.id]
+  key_name               = var.key_pair_name
 
   root_block_device {
     volume_type           = "gp3"
@@ -19,7 +14,7 @@ resource "aws_instance" "hermes_agent" {
     encrypted             = true
 
     tags = {
-      Name    = "${var.project_name}-root-volume"
+      Name    = "${var.project_name}-root"
       Project = var.project_name
     }
   }
@@ -30,17 +25,27 @@ resource "aws_instance" "hermes_agent" {
     http_endpoint               = "enabled"
   }
 
-  # Prevent Terraform from destroying the instance when public IP changes after stop/start
-  lifecycle {
-    ignore_changes = [associate_public_ip_address]
-  }
-
   tags = {
     Name    = var.project_name
     Project = var.project_name
   }
 
-  depends_on = [
-    aws_internet_gateway.igw
-  ]
+  depends_on = [aws_internet_gateway.main]
+}
+
+# Stable public IP — does not change on stop/start
+resource "aws_eip" "hermes" {
+  domain = "vpc"
+
+  tags = {
+    Name    = "${var.project_name}-eip"
+    Project = var.project_name
+  }
+
+  depends_on = [aws_internet_gateway.main]
+}
+
+resource "aws_eip_association" "hermes" {
+  instance_id   = aws_instance.hermes.id
+  allocation_id = aws_eip.hermes.id
 }

@@ -1,12 +1,12 @@
-# Security Group — SSH + Hermes dashboard only
+# Security group — least privilege
 
-resource "aws_security_group" "hermes_agent" {
+resource "aws_security_group" "hermes" {
   name        = "${var.project_name}-sg"
-  description = "SSH (22) and Hermes dashboard (8080) from your IP only"
+  description = "SSH and Hermes UI from your IP only"
   vpc_id      = aws_vpc.main.id
 
   ingress {
-    description = "Allow SSH from your IP"
+    description = "SSH"
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
@@ -14,7 +14,7 @@ resource "aws_security_group" "hermes_agent" {
   }
 
   ingress {
-    description = "Allow Hermes dashboard from your IP"
+    description = "Hermes UI"
     from_port   = 8080
     to_port     = 8080
     protocol    = "tcp"
@@ -22,7 +22,7 @@ resource "aws_security_group" "hermes_agent" {
   }
 
   egress {
-    description = "Allow all outbound traffic"
+    description = "All outbound"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
